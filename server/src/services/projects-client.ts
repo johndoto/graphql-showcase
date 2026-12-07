@@ -14,8 +14,8 @@ export function createProjectsClient(baseUrl: string, tracker: ServiceTracker) {
 
   return {
     list: () => get<ProjectRecord[]>('/projects'),
-    forMember: (employeeId: string) =>
-      get<ProjectRecord[]>(`/projects?memberId=${encodeURIComponent(employeeId)}`),
+    forMembers: (employeeIds: readonly string[]) =>
+      get<ProjectRecord[]>(`/projects?memberIds=${employeeIds.map(encodeURIComponent).join(',')}`),
   };
 }
 

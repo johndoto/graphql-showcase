@@ -5,9 +5,12 @@ import { createServer, type Server } from 'node:http';
  * GraphQL: it just answers plain HTTP. The gateway calls it over the network,
  * the same way it would call any team's existing REST API.
  *
- *   GET /projects                 all projects
- *   GET /projects?memberId=e2     projects one employee works on
- *   GET /projects/:id             one project
+ *   GET /projects                     all projects
+ *   GET /projects?memberIds=e2,e3     projects any of these employees work on
+ *   GET /projects/:id                 one project
+ *
+ * The `memberIds` list is what makes batching possible: one request can answer
+ * for a whole page of employees instead of one request per employee.
  */
 
 export interface ProjectRecord {
@@ -39,8 +42,11 @@ export function startProjectsApi(port: number): Promise<Server> {
     const url = new URL(req.url ?? '/', 'http://localhost');
 
     if (url.pathname === '/projects') {
-      const memberId = url.searchParams.get('memberId');
-      send(200, memberId ? projects.filter((p) => p.memberIds.includes(memberId)) : projects);
+      const memberIds = url.searchParams.get('memberIds')?.split(',');
+      send(
+        200,
+        memberIds ? projects.filter((p) => p.memberIds.some((id) => memberIds.includes(id))) : projects,
+      );
       return;
     }
 

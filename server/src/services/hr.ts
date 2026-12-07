@@ -34,25 +34,31 @@ const employees: Employee[] = [
   { id: 'e5', name: 'Hank Hughes', title: 'HR Partner', email: 'hank@example.com', departmentId: 'd3', managerId: 'e1' },
 ];
 
+/**
+ * Every lookup takes a list of ids, like `SELECT ... WHERE id IN (...)`.
+ * That is what lets DataLoader (src/loaders.ts) fetch many rows in one call.
+ */
 export function createHrService(tracker: ServiceTracker) {
   return {
     async listDepartments(): Promise<Department[]> {
       tracker.record('hr-db');
       return departments;
     },
-    async getDepartment(id: string): Promise<Department | null> {
+    async getDepartments(ids: readonly string[]): Promise<Department[]> {
       tracker.record('hr-db');
-      return departments.find((d) => d.id === id) ?? null;
+      return departments.filter((d) => ids.includes(d.id));
     },
-    async listEmployees(filter: { departmentId?: string } = {}): Promise<Employee[]> {
+    async listEmployees(): Promise<Employee[]> {
       tracker.record('hr-db');
-      return filter.departmentId
-        ? employees.filter((e) => e.departmentId === filter.departmentId)
-        : employees;
+      return employees;
     },
-    async getEmployee(id: string): Promise<Employee | null> {
+    async getEmployees(ids: readonly string[]): Promise<Employee[]> {
       tracker.record('hr-db');
-      return employees.find((e) => e.id === id) ?? null;
+      return employees.filter((e) => ids.includes(e.id));
+    },
+    async listEmployeesInDepartments(departmentIds: readonly string[]): Promise<Employee[]> {
+      tracker.record('hr-db');
+      return employees.filter((e) => departmentIds.includes(e.departmentId));
     },
   };
 }

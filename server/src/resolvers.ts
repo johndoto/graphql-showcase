@@ -10,17 +10,19 @@ import type { ProjectRecord } from './services/projects-api.ts';
  *   Employee.projects    -> Projects REST API (HTTP)
  *   Employee.salary      -> Payroll service
  *
+ * Root fields call a service directly: they run once per request. Fields on a
+ * type (Employee.projects, Project.members, ...) run once per parent object,
+ * so they go through a DataLoader to avoid the N+1 problem (see loaders.ts).
+ *
  * Access rules are not here: they live in schema.graphql (@auth).
  */
 export const resolvers = {
   Query: {
     me: (_: unknown, __: unknown, ctx: Context) => ctx.viewer,
     departments: (_: unknown, __: unknown, ctx: Context) => ctx.services.hr.listDepartments(),
-    department: (_: unknown, args: { id: string }, ctx: Context) =>
-      ctx.services.hr.getDepartment(args.id),
+    department: (_: unknown, args: { id: string }, ctx: Context) => ctx.loaders.department.load(args.id),
     employees: (_: unknown, __: unknown, ctx: Context) => ctx.services.hr.listEmployees(),
-    employee: (_: unknown, args: { id: string }, ctx: Context) =>
-      ctx.services.hr.getEmployee(args.id),
+    employee: (_: unknown, args: { id: string }, ctx: Context) => ctx.loaders.employee.load(args.id),
     projects: (_: unknown, __: unknown, ctx: Context) => ctx.services.projects.list(),
 
     async payrollSummary(_: unknown, __: unknown, ctx: Context) {
@@ -47,25 +49,26 @@ export const resolvers = {
 
   Department: {
     headcount: async (department: Department, _: unknown, ctx: Context) =>
-      (await ctx.services.hr.listEmployees({ departmentId: department.id })).length,
+      (await ctx.loaders.employeesByDepartment.load(department.id)).length,
     employees: (department: Department, _: unknown, ctx: Context) =>
-      ctx.services.hr.listEmployees({ departmentId: department.id }),
+      ctx.loaders.employeesByDepartment.load(department.id),
   },
 
   Employee: {
     department: (employee: Employee, _: unknown, ctx: Context) =>
-      ctx.services.hr.getDepartment(employee.departmentId),
+      ctx.loaders.department.load(employee.departmentId),
     manager: (employee: Employee, _: unknown, ctx: Context) =>
-      employee.managerId ? ctx.services.hr.getEmployee(employee.managerId) : null,
+      employee.managerId ? ctx.loaders.employee.load(employee.managerId) : null,
+    // The N+1 trap: `ctx.services.projects.forMembers([employee.id])` here would
+    // send one HTTP request per employee. The loader sends one for all of them.
     projects: (employee: Employee, _: unknown, ctx: Context) =>
-      ctx.services.projects.forMember(employee.id),
-    salary: (employee: Employee, _: unknown, ctx: Context) =>
-      ctx.services.payroll.getSalary(employee.id),
+      ctx.loaders.projectsByMember.load(employee.id),
+    salary: (employee: Employee, _: unknown, ctx: Context) => ctx.loaders.salary.load(employee.id),
   },
 
   Project: {
     async members(project: ProjectRecord, _: unknown, ctx: Context) {
-      const members = await Promise.all(project.memberIds.map((id) => ctx.services.hr.getEmployee(id)));
+      const members = await Promise.all(project.memberIds.map((id) => ctx.loaders.employee.load(id)));
       return members.filter((member): member is Employee => member !== null);
     },
   },

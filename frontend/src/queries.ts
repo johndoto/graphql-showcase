@@ -54,6 +54,23 @@ export const EXAMPLE_QUERIES: ExampleQuery[] = [
 }`,
   },
   {
+    title: 'N+1 explosion',
+    description:
+      'Nested lists, as any staff role. Run it, turn DataLoader batching off, run again: 4 upstream calls become 23.',
+    query: `{
+  departments {
+    name
+    employees {
+      name
+      projects {
+        name
+        members { name }
+      }
+    }
+  }
+}`,
+  },
+  {
     title: 'Project budgets',
     description: 'Everyone sees projects; only admins see budgets.',
     query: `{

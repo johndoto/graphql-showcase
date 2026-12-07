@@ -13,7 +13,7 @@
     "build": "npm run build -w frontend"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=26"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"
