@@ -7,6 +7,7 @@ const LABELS: Record<string, string> = {
 /** Shows which backends the gateway hit for one request (from `extensions.servicesCalled`). */
 export function ServicesCalled({ calls }: { calls: Record<string, number> | undefined }) {
   const entries = Object.entries(calls ?? {});
+  const total = entries.reduce((sum, [, count]) => sum + count, 0);
 
   return (
     <div className="services">
@@ -20,6 +21,9 @@ export function ServicesCalled({ calls }: { calls: Record<string, number> | unde
       ) : (
         <span className="chip chip-none">none</span>
       )}
+      <span className="services-total">
+        = {total} upstream call{total === 1 ? '' : 's'}
+      </span>
     </div>
   );
 }

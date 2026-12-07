@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { runQuery, type GraphQLResponse } from './graphql.ts';
+import { runQuery, type GraphQLResponse, type RequestOptions } from './graphql.ts';
 import { EXAMPLE_QUERIES } from './queries.ts';
 import { ServicesCalled } from './ServicesCalled.tsx';
 
 /** Pick an example (or write your own), run it as the current role, see the raw response. */
-export function QueryExplorer({ token }: { token: string | null }) {
+export function QueryExplorer({ request }: { request: RequestOptions }) {
+  const { token, batching } = request;
   const [selected, setSelected] = useState(0);
   const [query, setQuery] = useState(EXAMPLE_QUERIES[0].query);
   const [result, setResult] = useState<GraphQLResponse | null>(null);
@@ -21,7 +22,7 @@ export function QueryExplorer({ token }: { token: string | null }) {
     setRunning(true);
     setFailure(null);
     try {
-      setResult(await runQuery(query, token));
+      setResult(await runQuery(query, { token, batching }));
     } catch (error: unknown) {
       setFailure(error instanceof Error ? error.message : String(error));
     } finally {
@@ -48,6 +49,7 @@ export function QueryExplorer({ token }: { token: string | null }) {
         <div className="request-line">
           <code>
             POST /graphql{token ? `  ·  Authorization: Bearer ${token}` : '  ·  (no Authorization header)'}
+            {batching ? '' : '  ·  x-batching: off'}
           </code>
           <button className="run" onClick={run} disabled={running}>
             {running ? 'Running…' : 'Run query ▶'}

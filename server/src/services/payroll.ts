@@ -22,9 +22,9 @@ const salaries: Salary[] = [
 
 export function createPayrollService(tracker: ServiceTracker) {
   return {
-    async getSalary(employeeId: string): Promise<Salary | null> {
+    async getSalaries(employeeIds: readonly string[]): Promise<Salary[]> {
       tracker.record('payroll');
-      return salaries.find((s) => s.employeeId === employeeId) ?? null;
+      return salaries.filter((s) => employeeIds.includes(s.employeeId));
     },
     async listSalaries(): Promise<Salary[]> {
       tracker.record('payroll');

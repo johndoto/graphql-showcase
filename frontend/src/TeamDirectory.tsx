@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { runQuery, type GraphQLResponse } from './graphql.ts';
+import { runQuery, type GraphQLResponse, type RequestOptions } from './graphql.ts';
 import { TEAM_DIRECTORY_QUERY } from './queries.ts';
 import { ServicesCalled } from './ServicesCalled.tsx';
 
@@ -29,14 +29,15 @@ const money = (amount: number, currency: string) =>
  * allowed: fields the current role can't see come back as null, and the page
  * shows a lock instead. No role logic lives in the frontend.
  */
-export function TeamDirectory({ token }: { token: string | null }) {
+export function TeamDirectory({ request }: { request: RequestOptions }) {
+  const { token, batching } = request;
   const [result, setResult] = useState<GraphQLResponse<DirectoryData> | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setFailure(null);
-    runQuery<DirectoryData>(TEAM_DIRECTORY_QUERY, token)
+    runQuery<DirectoryData>(TEAM_DIRECTORY_QUERY, { token, batching })
       .then((response) => {
         if (!cancelled) setResult(response);
       })
@@ -46,7 +47,7 @@ export function TeamDirectory({ token }: { token: string | null }) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, batching]);
 
   if (failure) {
     return <p className="error-banner">Could not reach the gateway: {failure}. Is the server running?</p>;

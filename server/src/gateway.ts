@@ -34,7 +34,11 @@ export function createGateway(options: { projectsApiUrl: string; logging?: boole
 
   return createYoga({
     schema,
-    context: ({ request }) => createContext(viewerFromRequest(request), options.projectsApiUrl),
+    context: ({ request }) =>
+      createContext(viewerFromRequest(request), options.projectsApiUrl, {
+        // Demo switch: `x-batching: off` shows the N+1 problem. See loaders.ts.
+        batching: request.headers.get('x-batching') !== 'off',
+      }),
     plugins: [servicesCalledPlugin()],
     logging: options.logging ?? true,
     graphiql: {

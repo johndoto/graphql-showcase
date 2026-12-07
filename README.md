@@ -13,9 +13,11 @@ A small, runnable example of why GraphQL is handy for frontends:
 
 ## Run it
 
-Needs Node 22 or newer.
+Needs **Node 26** (the current LTS). The repo has an `.nvmrc`, and `.npmrc` sets
+`engine-strict`, so `npm install` refuses older versions.
 
 ```bash
+nvm use        # or install Node 26 another way
 npm install
 npm run dev
 ```
@@ -135,6 +137,64 @@ and renders whatever comes back, showing a lock where a field is `null`.
 
 ![Query explorer as an employee](docs/query-explorer-employee.png)
 
+## The N+1 problem (and DataLoader)
+
+GraphQL runs a field's resolver **once per parent object**. That makes a naive resolver
+dangerous inside a list:
+
+```ts
+// Looks harmless...
+Employee: {
+  projects: (employee, _, ctx) => ctx.services.projects.forMembers([employee.id]),
+}
+```
+
+```graphql
+{ employees { projects { name } } }   # 1 call for the list + 1 HTTP call PER employee
+```
+
+That's **1 + N** calls. Nest another list (`projects { members { name } }`) and it multiplies.
+The "N+1 explosion" query in the explorer walks departments → employees → projects → members,
+and with the naive pattern it makes **23 upstream calls** for 5 employees. Real data with
+hundreds of rows means hundreds or thousands of requests for one page.
+
+The fix is [DataLoader](https://github.com/graphql/dataloader). Resolvers ask a loader for
+*one* id, the loader waits until the end of the current tick, then calls the service *once* with
+every id it collected (and caches each result for the rest of the request):
+
+```ts
+// server/src/loaders.ts
+projectsByMember: new DataLoader(async (employeeIds) => {
+  const projects = await services.projects.forMembers(employeeIds); // GET /projects?memberIds=e1,e2,...
+  return employeeIds.map((id) => projects.filter((p) => p.memberIds.includes(id)));
+}),
+
+// server/src/resolvers.ts
+Employee: {
+  projects: (employee, _, ctx) => ctx.loaders.projectsByMember.load(employee.id),
+}
+```
+
+Same query, same answer, **4 calls instead of 23**: one per service per level of nesting,
+however many rows there are. The backends have to support batch lookups for this to work, which
+is why the HR service takes `getEmployees(ids)` and the Projects API accepts `?memberIds=a,b,c`.
+
+**See it yourself:** the frontend has a **DataLoader batching** switch. Turning it off sends
+`x-batching: off`, and the server builds the same loaders with batching and caching disabled
+(`{ batch: false, cache: false }`), so every `.load()` becomes its own upstream call, exactly
+like the naive resolver above. Watch the call counter:
+
+| Batching on | Batching off |
+| --- | --- |
+| ![4 upstream calls with DataLoader](docs/n-plus-one-batched.png) | ![23 upstream calls without it](docs/n-plus-one-unbatched.png) |
+
+The tests in `server/test/gateway.test.ts` pin these numbers: 23 calls → 4 for the nested
+query, and the Team directory page (as HR) drops from 17 to 4 (one call per service). Apollo's guide
+[Handling the N+1 problem](https://www.apollographql.com/docs/graphos/schema-design/guides/handling-n-plus-one)
+covers the same idea in more depth.
+
+> The switch is for the demo only. A real server would always batch, not let a client turn it off.
+
 ## Try it with curl
 
 ```bash
@@ -156,6 +216,7 @@ server/
     schema.graphql        the API contract, including @auth rules
     resolvers.ts          which service each field comes from
     auth-directive.ts     enforces @auth
+    loaders.ts            DataLoaders: batch per-parent lookups (N+1 fix)
     auth.ts               bearer token -> user + roles (demo tokens)
     gateway.ts            wires it together with GraphQL Yoga
     index.ts              starts the Projects API and the gateway
@@ -177,8 +238,6 @@ frontend/
 This is deliberately small. A real deployment would add:
 
 - **Real auth:** verify a signed JWT or session in `auth.ts` instead of fixed tokens.
-- **Batching:** [DataLoader](https://github.com/graphql/dataloader) so a list of 100 employees
-  doesn't mean 100 calls to the Projects API (the N+1 problem).
 - **Query limits:** depth/complexity limits or persisted queries so clients can't send huge queries.
 - **Federation or a mesh tool** (Apollo Federation, GraphQL Mesh, Hive Gateway) once several
   teams own their own parts of the graph.

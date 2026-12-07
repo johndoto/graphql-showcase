@@ -24,12 +24,17 @@ after(() => {
   projectsApi.close();
 });
 
-async function query(document: string, token?: string): Promise<GraphQLResult> {
+async function query(
+  document: string,
+  token?: string,
+  { batching = true }: { batching?: boolean } = {},
+): Promise<GraphQLResult> {
   const response = await gateway.fetch('http://localhost/graphql', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(batching ? {} : { 'x-batching': 'off' }),
     },
     body: JSON.stringify({ query: document }),
   });
@@ -61,6 +66,39 @@ describe('one endpoint, several services', () => {
   test('only the services a query needs get called', async () => {
     const result = await query('{ departments { name } }');
     assert.deepEqual(result.extensions?.servicesCalled, { 'hr-db': 1 });
+  });
+});
+
+describe('N+1 and DataLoader', () => {
+  // 3 departments -> 5 employees -> their projects -> each project's members.
+  const NESTED = '{ departments { employees { projects { members { name } } } } }';
+
+  test('without batching, nested lists explode into one call per parent', async () => {
+    const result = await query(NESTED, 'alice-token', { batching: false });
+    assert.equal(result.errors, undefined);
+    assert.deepEqual(result.extensions?.servicesCalled, {
+      'hr-db': 18, // 1 departments + 3 employee lists + 14 member lookups
+      'projects-api': 5, // one HTTP request per employee
+    });
+  });
+
+  test('with DataLoader, each level of the query is one batched call', async () => {
+    const batched = await query(NESTED, 'alice-token');
+    const unbatched = await query(NESTED, 'alice-token', { batching: false });
+    assert.deepEqual(batched.extensions?.servicesCalled, {
+      'hr-db': 3, // departments, employees of all 3 departments, all members
+      'projects-api': 1,
+    });
+    assert.deepEqual(batched.data, unbatched.data, 'same answer, fewer calls');
+  });
+
+  test('the team directory page needs one call per service', async () => {
+    const DIRECTORY = '{ departments { headcount employees { projects { name } salary { amount } } } }';
+    const batched = await query(DIRECTORY, 'hank-token');
+    const unbatched = await query(DIRECTORY, 'hank-token', { batching: false });
+    assert.equal(batched.errors, undefined);
+    assert.deepEqual(batched.extensions?.servicesCalled, { 'hr-db': 2, 'projects-api': 1, payroll: 1 });
+    assert.deepEqual(unbatched.extensions?.servicesCalled, { 'hr-db': 7, 'projects-api': 5, payroll: 5 });
   });
 });
 

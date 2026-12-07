@@ -16,15 +16,22 @@ export interface GraphQLResponse<TData = Record<string, unknown>> {
   extensions?: { servicesCalled?: Record<string, number> };
 }
 
+export interface RequestOptions {
+  token: string | null;
+  /** Demo only: `false` asks the server to skip DataLoader batching, exposing N+1. */
+  batching: boolean;
+}
+
 export async function runQuery<TData = Record<string, unknown>>(
   query: string,
-  token: string | null,
+  { token, batching }: RequestOptions,
 ): Promise<GraphQLResponse<TData>> {
   const response = await fetch('/graphql', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(batching ? {} : { 'x-batching': 'off' }),
     },
     body: JSON.stringify({ query }),
   });
