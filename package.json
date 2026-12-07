@@ -1,0 +1,22 @@
+{
+  "name": "graphql-showcase",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "server",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,frontend -c magenta,cyan \"npm run dev -w server\" \"npm run dev -w frontend\"",
+    "test": "npm test -w server",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w frontend",
+    "build": "npm run build -w frontend"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  },
+  "license": "MIT"
+}
